@@ -24,7 +24,7 @@ present and verify ML-DSA certificates before the public ecosystem catches up.
 The remaining honest caveats:
 
 - **The receiver has to support it.** Issuing an ML-DSA cert is the easy half; the
-  consuming app's crypto stack must be able to *validate* one. Many stacks cannot
+  consuming app's crypto stack must be able to _validate_ one. Many stacks cannot
   yet. For broad internal use today, prefer **hybrid/composite** certs so
   classical-only clients still work.
 - **Public web PKI is still the slow half** — public CAs do not issue ML-DSA at
@@ -49,27 +49,27 @@ Run `kvca help` for the full reference, or `kvca <command> -h` for one command's
 
 ### Commands
 
-| Command | What it does |
-|---|---|
-| `keygen` | Generate a private key |
+| Command    | What it does                                                     |
+| ---------- | ---------------------------------------------------------------- |
+| `keygen`   | Generate a private key                                           |
 | `selfsign` | Create a self-signed **CA** certificate (and optionally its key) |
-| `csr` | Generate a certificate signing request (and optionally its key) |
-| `issue` | Sign a CSR with a CA, producing a **leaf** certificate |
-| `inspect` | Print a certificate's details and a post-quantum verdict |
-| `verify` | Verify a certificate against a CA |
-| `version` | Print the kvca version |
-| `help` | Show the full help |
+| `csr`      | Generate a certificate signing request (and optionally its key)  |
+| `issue`    | Sign a CSR with a CA, producing a **leaf** certificate           |
+| `inspect`  | Print a certificate's details and a post-quantum verdict         |
+| `verify`   | Verify a certificate against a CA                                |
+| `version`  | Print the kvca version                                           |
+| `help`     | Show the full help                                               |
 
 ### Flags by command
 
-| Command | Flags |
-|---|---|
-| `keygen` | `--algo` *(required)* · `--out` |
-| `selfsign` | `--algo` *(default ed25519)* · `--cn` *(required)* · `--org` · `--days` *(365)* · `--out` · `--key` |
-| `csr` | `--algo` *(default ml-dsa-65)* · `--cn` *(required)* · `--org` · `--out` · `--key` |
-| `issue` | `--csr` *(required)* · `--ca-cert` *(required)* · `--ca-key` *(required)* · `--profile leaf\|server\|client\|ca` *(default leaf)* · `--san a.com,b.com` · `--days` *(365)* · `--out` |
-| `inspect` | `--in` *(required)* |
-| `verify` | `--in` *(required)* · `--ca` *(root, required)* · `--chain` *(intermediates, optional)* |
+| Command    | Flags                                                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `keygen`   | `--algo` _(required)_ · `--out`                                                                                                                                                      |
+| `selfsign` | `--algo` _(default ed25519)_ · `--cn` _(required)_ · `--org` · `--days` _(365)_ · `--out` · `--key`                                                                                  |
+| `csr`      | `--algo` _(default ml-dsa-65)_ · `--cn` _(required)_ · `--org` · `--out` · `--key`                                                                                                   |
+| `issue`    | `--csr` _(required)_ · `--ca-cert` _(required)_ · `--ca-key` _(required)_ · `--profile leaf\|server\|client\|ca` _(default leaf)_ · `--san a.com,b.com` · `--days` _(365)_ · `--out` |
+| `inspect`  | `--in` _(required)_                                                                                                                                                                  |
+| `verify`   | `--in` _(required)_ · `--ca` _(root, required)_ · `--chain` _(intermediates, optional)_                                                                                              |
 
 `--out`/`--key` default to stdout when omitted.
 
@@ -95,26 +95,19 @@ each certificate's role (CA, server, or client).
 
 ```sh
 # 1. Root CA — self-signed, long-lived, the trust anchor (strongest algorithm)
-kvca selfsign --algo ml-dsa-87 --cn "Root CA" --org kvelden --days 3650 \
-      --out root-ca.pem --key root-ca-key.pem
+kvca selfsign --algo ml-dsa-87 --cn "Root CA" --org kvelden --days 3650 --out root-ca.pem --key root-ca-key.pem
 
 # 2. Intermediate CA (optional) — request a key/CSR, then the ROOT issues it as a CA
-kvca csr   --algo ml-dsa-65 --cn "Issuing CA" --org kvelden \
-      --out int.csr --key int-ca-key.pem
-kvca issue --csr int.csr --ca-cert root-ca.pem --ca-key root-ca-key.pem \
-      --profile ca --days 1825 --out int-ca.pem
+kvca csr   --algo ml-dsa-65 --cn "Issuing CA" --org kvelden --out int.csr --key int-ca-key.pem
+kvca issue --csr int.csr --ca-cert root-ca.pem --ca-key root-ca-key.pem --profile ca --days 1825 --out int-ca.pem
 
 # 3. Server certificate — issued by the INTERMEDIATE, with DNS SANs
-kvca csr   --algo ml-dsa-65 --cn "api.internal.example" --org kvelden \
-      --out server.csr --key server-key.pem
-kvca issue --csr server.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem \
-      --profile server --san api.internal.example,www.internal.example --out server.pem
+kvca csr   --algo ml-dsa-65 --cn "api.internal.example" --org kvelden --out server.csr --key server-key.pem
+kvca issue --csr server.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem --profile server --san api.internal.example,www.internal.example --out server.pem
 
 # 4. Client certificate — issued by the INTERMEDIATE (for mTLS)
-kvca csr   --algo ml-dsa-65 --cn "client-01" --org kvelden \
-      --out client.csr --key client-key.pem
-kvca issue --csr client.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem \
-      --profile client --out client.pem
+kvca csr   --algo ml-dsa-65 --cn "client-01" --org kvelden --out client.csr --key client-key.pem
+kvca issue --csr client.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem --profile client --out client.pem
 
 # 5. Verify the chain — root is the trust anchor, intermediate goes in --chain
 kvca verify --in server.pem --ca root-ca.pem --chain int-ca.pem   # -> OK
@@ -125,12 +118,12 @@ openssl verify -CAfile root-ca.pem -untrusted int-ca.pem server.pem   # -> OK
 
 You now have the full PKI:
 
-| File | Role |
-|------|------|
-| `root-ca.pem` / `root-ca-key.pem` | root CA — the trust anchor |
-| `int-ca.pem` / `int-ca-key.pem` | intermediate CA — issues the leaf certs |
-| `server.pem` / `server-key.pem` | TLS **server** identity (+ SANs) |
-| `client.pem` / `client-key.pem` | mTLS **client** identity |
+| File                              | Role                                    |
+| --------------------------------- | --------------------------------------- |
+| `root-ca.pem` / `root-ca-key.pem` | root CA — the trust anchor              |
+| `int-ca.pem` / `int-ca-key.pem`   | intermediate CA — issues the leaf certs |
+| `server.pem` / `server-key.pem`   | TLS **server** identity (+ SANs)        |
+| `client.pem` / `client-key.pem`   | mTLS **client** identity                |
 
 For TLS, a server usually presents its own cert **plus** the intermediate as a
 chain: `cat server.pem int-ca.pem > server-chain.pem`. Skip step 2 (and issue the
@@ -138,12 +131,12 @@ leaves directly from `root-ca.pem`) if you don't need an intermediate.
 
 ### Algorithms
 
-| Class | Algorithms | Status |
-|-------|------------|--------|
-| Classical | `ed25519`, `ecdsa-p256`, `ecdsa-p384`, `rsa-2048`, `rsa-3072` | available |
-| Post-quantum | `ml-dsa-44`, `ml-dsa-65`, `ml-dsa-87` | **available** (certs + keys verified vs OpenSSL 3.5) |
-| Post-quantum | `slh-dsa-*` | deferred — no Go stdlib support yet (`crypto/slhdsa`); not in 1.27 / 1.28 |
-| Hybrid / composite | ML-DSA + classical | later milestone |
+| Class              | Algorithms                                                    | Status                                                                    |
+| ------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Classical          | `ed25519`, `ecdsa-p256`, `ecdsa-p384`, `rsa-2048`, `rsa-3072` | available                                                                 |
+| Post-quantum       | `ml-dsa-44`, `ml-dsa-65`, `ml-dsa-87`                         | **available** (certs + keys verified vs OpenSSL 3.5)                      |
+| Post-quantum       | `slh-dsa-*`                                                   | deferred — no Go stdlib support yet (`crypto/slhdsa`); not in 1.27 / 1.28 |
+| Hybrid / composite | ML-DSA + classical                                            | later milestone                                                           |
 
 ## How it works
 

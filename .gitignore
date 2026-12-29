@@ -1,0 +1,12 @@
+# binaries
+/kvca
+/kvca.exe
+/dist/
+/bin/
+
+# generated keys and certificates — NEVER commit private keys
+*.pem
+*.key
+*.crt
+*.csr
+testdata/*.pem

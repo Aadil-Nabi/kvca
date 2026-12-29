@@ -36,49 +36,64 @@ The remaining honest caveats:
 go build -o kvca ./cmd/kvca
 ```
 
-Go 1.25+ builds the classical features today. The post-quantum features (M2) use
-`crypto/mldsa` and pull the Go 1.27 toolchain automatically.
+Requires **Go 1.27+** — ML-DSA landed in the standard library's `crypto/x509` and
+`crypto/mldsa` there. The toolchain auto-downloads from the `go 1.27.5` directive.
 
 ## Usage
 
 ```
 kvca keygen   --algo <algo> [--out key.pem]
-kvca selfsign --algo <algo> --cn <name> [--out cert.pem] [--key key.pem] [--days N]
-kvca version
+kvca selfsign --algo <algo> --cn <name> [--out cert.pem] [--key key.pem] [--org O] [--days N]
+kvca csr      --algo <algo> --cn <name> [--out csr.pem] [--key key.pem] [--org O]
+kvca issue    --csr <csr.pem> --ca-cert <ca.pem> --ca-key <ca-key.pem> [--out leaf.pem] [--san a.com,b.com] [--days N]
+kvca inspect  --in <cert.pem>
+kvca verify   --in <cert.pem> --ca <ca.pem>
 ```
 
-Example — a classical test CA, verified with OpenSSL:
+Example — a post-quantum CA that issues a leaf to an internal app, verified with OpenSSL:
 
 ```
-kvca selfsign --algo ed25519 --cn "kvca test root" --org kvelden --days 3650 \
-      --out ca.pem --key ca-key.pem
-openssl verify -CAfile ca.pem ca.pem        # -> ca.pem: OK
+kvca selfsign --algo ml-dsa-65 --cn "demo root" --org kvelden --out ca.pem --key ca-key.pem
+kvca csr      --algo ml-dsa-65 --cn "api.internal" --out app.csr --key app-key.pem
+kvca issue    --csr app.csr --ca-cert ca.pem --ca-key ca-key.pem --san api.internal --out leaf.pem
+openssl verify -CAfile ca.pem leaf.pem      # -> leaf.pem: OK
+kvca inspect  --in leaf.pem                  # -> Verdict: quantum-SAFE
 ```
+
+An ML-DSA CA can also issue to a leaf that still presents a **classical** key
+(`--algo ecdsa-p256` on the CSR), so you can migrate the CA ahead of the fleet.
 
 ### Algorithms
 
 | Class | Algorithms | Status |
 |-------|------------|--------|
 | Classical | `ed25519`, `ecdsa-p256`, `ecdsa-p384`, `rsa-2048`, `rsa-3072` | available |
-| Post-quantum | `ml-dsa-44`, `ml-dsa-65`, `ml-dsa-87`, `slh-dsa-*` | milestone M2 |
-| Hybrid / composite | ML-DSA + classical | milestone M4 |
+| Post-quantum | `ml-dsa-44`, `ml-dsa-65`, `ml-dsa-87` | **available** (certs + keys verified vs OpenSSL 3.5) |
+| Post-quantum | `slh-dsa-*` | deferred — no Go stdlib support yet (`crypto/slhdsa`); not in 1.27 / 1.28 |
+| Hybrid / composite | ML-DSA + classical | later milestone |
 
-## How the post-quantum certificates are built
+## How it works
 
-Go's `crypto/x509` does **not** encode post-quantum certificates yet (no ML-DSA
-OIDs, and `CreateCertificate` rejects an ML-DSA signer). So `kvca` hand-builds the
-X.509 ASN.1 — the PKCS#8 key, the `SubjectPublicKeyInfo`, the `TBSCertificate`, and
-the signature — using `crypto/mldsa` for the signing primitive and the standard
-`id-ml-dsa-*` OIDs. **Every artifact is verified against OpenSSL 3.5 as an interop
-oracle** so a `kvca` cert parses and validates in a real post-quantum stack.
+`kvca` is a thin, auditable CLI over the Go standard library. As of **Go 1.27**,
+`crypto/x509` encodes, parses and verifies **ML-DSA** certificates natively (and
+`crypto/mldsa` provides the keys), so the same `x509` code path issues both
+classical and post-quantum certificates — no hand-rolled ASN.1. Every post-quantum
+artifact is still checked against **OpenSSL 3.5** as an independent interop oracle,
+so a `kvca` cert parses and validates in a real post-quantum stack too (see
+`docs/INTEROP.md`).
 
 ## Roadmap
 
-- **M1 (done):** CLI, PEM I/O, classical `keygen` + self-signed CA, OpenSSL interop harness.
-- **M2:** ML-DSA / SLH-DSA key generation (PKCS#8) and self-signed CA, verified vs OpenSSL.
-- **M3:** `csr` (generate a CSR) + `issue` (CA signs a CSR into a leaf) + `inspect` (parse any cert, print a PQC verdict) + `verify` (chain).
-- **M4:** Hybrid / composite certificates (ML-DSA + classical) for mixed-client fleets.
-- **M5:** Intermediate CAs, SANs/usages, optional CRL; profiles for TLS server / client / code-signing.
+- **Done:** `keygen`, `selfsign`, `csr`, `issue`, `inspect`, `verify` for classical
+  and **ML-DSA-44/65/87**, on the Go 1.27 standard library — every certificate and
+  key verified against OpenSSL 3.5.
+- **Next:** hybrid / composite certificates (ML-DSA + classical) for mixed-client
+  fleets; intermediate CAs; richer key-usage / EKU profiles; optional CRL.
+- **Deferred — SLH-DSA (SPHINCS+):** there is no Go standard-library support yet
+  (checked 1.27.5 and 1.28rc1). Adding it today would need a third-party library
+  (e.g. CIRCL) plus a hand-rolled X.509 path, reintroducing the dependency and ASN.1
+  this tool deliberately avoids. Revisit when `crypto/slhdsa` lands in the stdlib.
+  Until then, use ML-DSA (FIPS 204) — the primary post-quantum signature.
 
 ## Security notes
 

@@ -42,15 +42,38 @@ Requires **Go 1.27+** — ML-DSA landed in the standard library's `crypto/x509` 
 ## Usage
 
 ```
-kvca keygen   --algo <algo> [--out key.pem]
-kvca selfsign --algo <algo> --cn <name> [--out cert.pem] [--key key.pem] [--org O] [--days N]
-kvca csr      --algo <algo> --cn <name> [--out csr.pem] [--key key.pem] [--org O]
-kvca issue    --csr <csr.pem> --ca-cert <ca.pem> --ca-key <ca-key.pem> [--out leaf.pem] [--san a.com,b.com] [--days N]
-kvca inspect  --in <cert.pem>
-kvca verify   --in <cert.pem> --ca <ca.pem>
+kvca <command> [flags]
 ```
 
-Example — a post-quantum CA that issues a leaf to an internal app, verified with OpenSSL:
+Run `kvca help` for the full reference, or `kvca <command> -h` for one command's flags.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `keygen` | Generate a private key |
+| `selfsign` | Create a self-signed **CA** certificate (and optionally its key) |
+| `csr` | Generate a certificate signing request (and optionally its key) |
+| `issue` | Sign a CSR with a CA, producing a **leaf** certificate |
+| `inspect` | Print a certificate's details and a post-quantum verdict |
+| `verify` | Verify a certificate against a CA |
+| `version` | Print the kvca version |
+| `help` | Show the full help |
+
+### Flags by command
+
+| Command | Flags |
+|---|---|
+| `keygen` | `--algo` *(required)* · `--out` |
+| `selfsign` | `--algo` *(default ed25519)* · `--cn` *(required)* · `--org` · `--days` *(365)* · `--out` · `--key` |
+| `csr` | `--algo` *(default ml-dsa-65)* · `--cn` *(required)* · `--org` · `--out` · `--key` |
+| `issue` | `--csr` *(required)* · `--ca-cert` *(required)* · `--ca-key` *(required)* · `--san a.com,b.com` · `--days` *(365)* · `--out` |
+| `inspect` | `--in` *(required)* |
+| `verify` | `--in` *(required)* · `--ca` *(required)* |
+
+`--out`/`--key` default to stdout when omitted.
+
+### Example — a post-quantum CA issuing a leaf to an internal app
 
 ```
 kvca selfsign --algo ml-dsa-65 --cn "demo root" --org kvelden --out ca.pem --key ca-key.pem
@@ -58,6 +81,7 @@ kvca csr      --algo ml-dsa-65 --cn "api.internal" --out app.csr --key app-key.p
 kvca issue    --csr app.csr --ca-cert ca.pem --ca-key ca-key.pem --san api.internal --out leaf.pem
 openssl verify -CAfile ca.pem leaf.pem      # -> leaf.pem: OK
 kvca inspect  --in leaf.pem                  # -> Verdict: quantum-SAFE
+kvca verify   --in leaf.pem --ca ca.pem      # -> OK
 ```
 
 An ML-DSA CA can also issue to a leaf that still presents a **classical** key

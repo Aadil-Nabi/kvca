@@ -53,7 +53,7 @@ func main() {
 		cmdInspect(os.Args[2:])
 	case "verify":
 		cmdVerify(os.Args[2:])
-	case "help", "-h", "--help":
+	case "help", "-h", "-help", "--help":
 		usage()
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", os.Args[1])
@@ -63,24 +63,66 @@ func main() {
 }
 
 func usage() {
-	fmt.Print(`kvca — a small certificate authority for testing post-quantum PKI
+	fmt.Printf(`kvca %s — a certificate authority for testing post-quantum PKI
 
-Usage:
-  kvca keygen   --algo <algo> [--out key.pem]
-  kvca selfsign --algo <algo> --cn <name> [--out cert.pem] [--key key.pem] [--org O] [--days N]
-  kvca csr      --algo <algo> --cn <name> [--out csr.pem] [--key key.pem] [--org O]
-  kvca issue    --csr <csr.pem> --ca-cert <ca.pem> --ca-key <ca-key.pem> [--out leaf.pem] [--san a.com,b.com] [--days N]
-  kvca inspect  --in <cert.pem>
-  kvca verify   --in <cert.pem> --ca <ca.pem>
-  kvca version
+USAGE
+  kvca <command> [flags]
 
-Algorithms:
-  classical     : ed25519, ecdsa-p256, ecdsa-p384, rsa-2048, rsa-3072
-  post-quantum  : ml-dsa-44, ml-dsa-65, ml-dsa-87
+COMMANDS
+  keygen      Generate a private key
+  selfsign    Create a self-signed CA certificate (and optionally its key)
+  csr         Generate a certificate signing request (and optionally its key)
+  issue       Sign a CSR with a CA, producing a leaf certificate
+  inspect     Print a certificate's details and a post-quantum verdict
+  verify      Verify a certificate against a CA
+  version     Print the kvca version
+  help        Show this help
 
-kvca issues TEST certificates for internal/private PQC experiments.
-It is NOT a public-trust certificate authority.
-`)
+FLAGS BY COMMAND
+  keygen    --algo <algo>              key algorithm (required)
+            --out  <file>              write the key PEM here (default: stdout)
+
+  selfsign  --algo <algo>              key algorithm (default: ed25519)
+            --cn   <name>              subject common name (required)
+            --org  <name>              subject organization
+            --days <n>                 validity in days (default: 365)
+            --out  <file>              write the certificate PEM here
+            --key  <file>              also write the private key here
+
+  csr       --algo <algo>              key algorithm (default: ml-dsa-65)
+            --cn   <name>              subject common name (required)
+            --org  <name>              subject organization
+            --out  <file>              write the CSR PEM here
+            --key  <file>              also write the private key here
+
+  issue     --csr     <file>           CSR PEM to sign (required)
+            --ca-cert <file>           CA certificate PEM (required)
+            --ca-key  <file>           CA private key PEM (required)
+            --san     <a.com,b.com>    comma-separated DNS SANs
+            --days    <n>              validity in days (default: 365)
+            --out     <file>           write the leaf certificate PEM here
+
+  inspect   --in <file>                certificate PEM to inspect (required)
+
+  verify    --in <file>                certificate PEM to verify (required)
+            --ca <file>                CA certificate PEM (required)
+
+ALGORITHMS
+  classical     ed25519, ecdsa-p256, ecdsa-p384, rsa-2048, rsa-3072
+  post-quantum  ml-dsa-44, ml-dsa-65, ml-dsa-87
+                (SLH-DSA is deferred until the Go standard library supports it)
+
+EXAMPLES
+  # a post-quantum CA, a request from an app, and an issued leaf
+  kvca selfsign --algo ml-dsa-65 --cn "demo root" --org kvelden --out ca.pem --key ca-key.pem
+  kvca csr      --algo ml-dsa-65 --cn "api.internal" --out app.csr --key app-key.pem
+  kvca issue    --csr app.csr --ca-cert ca.pem --ca-key ca-key.pem --san api.internal --out leaf.pem
+  kvca inspect  --in leaf.pem
+  kvca verify   --in leaf.pem --ca ca.pem
+
+Run 'kvca <command> -h' for a single command's flags.
+kvca issues TEST certificates for internal/private PQC experiments — NOT a public-trust CA.
+`, version)
 }
 
 // generateKey returns a freshly generated private key for the named algorithm.

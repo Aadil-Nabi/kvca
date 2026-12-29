@@ -32,20 +32,40 @@ The remaining honest caveats:
 
 ## Build
 
-```
+Requires **Go 1.27+** — ML-DSA landed in the standard library's `crypto/x509` and
+`crypto/mldsa`. The toolchain auto-downloads from the `go 1.27.5` directive.
+
+**Build for your own platform:**
+
+```sh
+# Linux / macOS   ->  ./kvca
 go build -o kvca ./cmd/kvca
+
+# Windows         ->  .\kvca.exe
+go build -o kvca.exe ./cmd/kvca
 ```
 
-Requires **Go 1.27+** — ML-DSA landed in the standard library's `crypto/x509` and
-`crypto/mldsa` there. The toolchain auto-downloads from the `go 1.27.5` directive.
+**Cross-compile once, share the binary.** kvca is pure Go (no C), so you can build
+for any target from any host and hand someone the matching file — they need no Go
+and no dependencies to run it:
+
+```sh
+GOOS=linux   GOARCH=amd64 go build -o dist/kvca-linux-amd64       ./cmd/kvca
+GOOS=windows GOARCH=amd64 go build -o dist/kvca-windows-amd64.exe ./cmd/kvca
+GOOS=darwin  GOARCH=arm64 go build -o dist/kvca-darwin-arm64      ./cmd/kvca   # Apple Silicon
+```
 
 ## Usage
 
-```
-kvca <command> [flags]
+How you invoke it depends on your platform:
+
+```sh
+./kvca <command> [flags]       # Linux / macOS
+.\kvca.exe <command> [flags]   # Windows (PowerShell / CMD)
 ```
 
-Run `kvca help` for the full reference, or `kvca <command> -h` for one command's flags.
+The examples below use `./kvca`; on Windows substitute `.\kvca.exe`. Run
+`./kvca help` for the full reference, or `./kvca <command> -h` for one command's flags.
 
 ### Commands
 
@@ -76,12 +96,12 @@ Run `kvca help` for the full reference, or `kvca <command> -h` for one command's
 ### Example — a post-quantum CA issuing a leaf to an internal app
 
 ```
-kvca selfsign --algo ml-dsa-65 --cn "demo root" --org kvelden --out ca.pem --key ca-key.pem
-kvca csr      --algo ml-dsa-65 --cn "api.internal" --out app.csr --key app-key.pem
-kvca issue    --csr app.csr --ca-cert ca.pem --ca-key ca-key.pem --san api.internal --out leaf.pem
-openssl verify -CAfile ca.pem leaf.pem      # -> leaf.pem: OK
-kvca inspect  --in leaf.pem                  # -> Verdict: quantum-SAFE
-kvca verify   --in leaf.pem --ca ca.pem      # -> OK
+./kvca selfsign --algo ml-dsa-65 --cn "demo root" --org kvelden --out ca.pem --key ca-key.pem
+./kvca csr      --algo ml-dsa-65 --cn "api.internal" --out app.csr --key app-key.pem
+./kvca issue    --csr app.csr --ca-cert ca.pem --ca-key ca-key.pem --san api.internal --out leaf.pem
+openssl verify -CAfile ca.pem leaf.pem        # -> leaf.pem: OK
+./kvca inspect  --in leaf.pem                  # -> Verdict: quantum-SAFE
+./kvca verify   --in leaf.pem --ca ca.pem      # -> OK
 ```
 
 An ML-DSA CA can also issue to a leaf that still presents a **classical** key
@@ -94,24 +114,26 @@ TLS **server** and **client** identity — using only kvca. The `--profile` flag
 each certificate's role (CA, server, or client).
 
 ```sh
+# (Linux/macOS shown with ./kvca; on Windows use .\kvca.exe)
+
 # 1. Root CA — self-signed, long-lived, the trust anchor (strongest algorithm)
-kvca selfsign --algo ml-dsa-87 --cn "Root CA" --org kvelden --days 3650 --out root-ca.pem --key root-ca-key.pem
+./kvca selfsign --algo ml-dsa-87 --cn "Root CA" --org kvelden --days 3650 --out root-ca.pem --key root-ca-key.pem
 
 # 2. Intermediate CA (optional) — request a key/CSR, then the ROOT issues it as a CA
-kvca csr   --algo ml-dsa-65 --cn "Issuing CA" --org kvelden --out int.csr --key int-ca-key.pem
-kvca issue --csr int.csr --ca-cert root-ca.pem --ca-key root-ca-key.pem --profile ca --days 1825 --out int-ca.pem
+./kvca csr   --algo ml-dsa-65 --cn "Issuing CA" --org kvelden --out int.csr --key int-ca-key.pem
+./kvca issue --csr int.csr --ca-cert root-ca.pem --ca-key root-ca-key.pem --profile ca --days 1825 --out int-ca.pem
 
 # 3. Server certificate — issued by the INTERMEDIATE, with DNS SANs
-kvca csr   --algo ml-dsa-65 --cn "api.internal.example" --org kvelden --out server.csr --key server-key.pem
-kvca issue --csr server.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem --profile server --san api.internal.example,www.internal.example --out server.pem
+./kvca csr   --algo ml-dsa-65 --cn "api.internal.example" --org kvelden --out server.csr --key server-key.pem
+./kvca issue --csr server.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem --profile server --san api.internal.example,www.internal.example --out server.pem
 
 # 4. Client certificate — issued by the INTERMEDIATE (for mTLS)
-kvca csr   --algo ml-dsa-65 --cn "client-01" --org kvelden --out client.csr --key client-key.pem
-kvca issue --csr client.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem --profile client --out client.pem
+./kvca csr   --algo ml-dsa-65 --cn "client-01" --org kvelden --out client.csr --key client-key.pem
+./kvca issue --csr client.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem --profile client --out client.pem
 
 # 5. Verify the chain — root is the trust anchor, intermediate goes in --chain
-kvca verify --in server.pem --ca root-ca.pem --chain int-ca.pem   # -> OK
-kvca verify --in client.pem --ca root-ca.pem --chain int-ca.pem   # -> OK
+./kvca verify --in server.pem --ca root-ca.pem --chain int-ca.pem   # -> OK
+./kvca verify --in client.pem --ca root-ca.pem --chain int-ca.pem   # -> OK
 # or with OpenSSL:
 openssl verify -CAfile root-ca.pem -untrusted int-ca.pem server.pem   # -> OK
 ```

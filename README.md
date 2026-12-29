@@ -67,9 +67,9 @@ Run `kvca help` for the full reference, or `kvca <command> -h` for one command's
 | `keygen` | `--algo` *(required)* · `--out` |
 | `selfsign` | `--algo` *(default ed25519)* · `--cn` *(required)* · `--org` · `--days` *(365)* · `--out` · `--key` |
 | `csr` | `--algo` *(default ml-dsa-65)* · `--cn` *(required)* · `--org` · `--out` · `--key` |
-| `issue` | `--csr` *(required)* · `--ca-cert` *(required)* · `--ca-key` *(required)* · `--san a.com,b.com` · `--days` *(365)* · `--out` |
+| `issue` | `--csr` *(required)* · `--ca-cert` *(required)* · `--ca-key` *(required)* · `--profile leaf\|server\|client\|ca` *(default leaf)* · `--san a.com,b.com` · `--days` *(365)* · `--out` |
 | `inspect` | `--in` *(required)* |
-| `verify` | `--in` *(required)* · `--ca` *(required)* |
+| `verify` | `--in` *(required)* · `--ca` *(root, required)* · `--chain` *(intermediates, optional)* |
 
 `--out`/`--key` default to stdout when omitted.
 
@@ -86,6 +86,55 @@ kvca verify   --in leaf.pem --ca ca.pem      # -> OK
 
 An ML-DSA CA can also issue to a leaf that still presents a **classical** key
 (`--algo ecdsa-p256` on the CSR), so you can migrate the CA ahead of the fleet.
+
+### End-to-end PKI: root → intermediate → server + client
+
+A complete post-quantum PKI — a root, an optional intermediate issuing CA, and a
+TLS **server** and **client** identity — using only kvca. The `--profile` flag sets
+each certificate's role (CA, server, or client).
+
+```sh
+# 1. Root CA — self-signed, long-lived, the trust anchor (strongest algorithm)
+kvca selfsign --algo ml-dsa-87 --cn "Root CA" --org kvelden --days 3650 \
+      --out root-ca.pem --key root-ca-key.pem
+
+# 2. Intermediate CA (optional) — request a key/CSR, then the ROOT issues it as a CA
+kvca csr   --algo ml-dsa-65 --cn "Issuing CA" --org kvelden \
+      --out int.csr --key int-ca-key.pem
+kvca issue --csr int.csr --ca-cert root-ca.pem --ca-key root-ca-key.pem \
+      --profile ca --days 1825 --out int-ca.pem
+
+# 3. Server certificate — issued by the INTERMEDIATE, with DNS SANs
+kvca csr   --algo ml-dsa-65 --cn "api.internal.example" --org kvelden \
+      --out server.csr --key server-key.pem
+kvca issue --csr server.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem \
+      --profile server --san api.internal.example,www.internal.example --out server.pem
+
+# 4. Client certificate — issued by the INTERMEDIATE (for mTLS)
+kvca csr   --algo ml-dsa-65 --cn "client-01" --org kvelden \
+      --out client.csr --key client-key.pem
+kvca issue --csr client.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem \
+      --profile client --out client.pem
+
+# 5. Verify the chain — root is the trust anchor, intermediate goes in --chain
+kvca verify --in server.pem --ca root-ca.pem --chain int-ca.pem   # -> OK
+kvca verify --in client.pem --ca root-ca.pem --chain int-ca.pem   # -> OK
+# or with OpenSSL:
+openssl verify -CAfile root-ca.pem -untrusted int-ca.pem server.pem   # -> OK
+```
+
+You now have the full PKI:
+
+| File | Role |
+|------|------|
+| `root-ca.pem` / `root-ca-key.pem` | root CA — the trust anchor |
+| `int-ca.pem` / `int-ca-key.pem` | intermediate CA — issues the leaf certs |
+| `server.pem` / `server-key.pem` | TLS **server** identity (+ SANs) |
+| `client.pem` / `client-key.pem` | mTLS **client** identity |
+
+For TLS, a server usually presents its own cert **plus** the intermediate as a
+chain: `cat server.pem int-ca.pem > server-chain.pem`. Skip step 2 (and issue the
+leaves directly from `root-ca.pem`) if you don't need an intermediate.
 
 ### Algorithms
 

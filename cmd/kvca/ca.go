@@ -52,6 +52,7 @@ func cmdIssue(args []string) {
 	out := fs.String("out", "", "leaf certificate PEM out")
 	days := fs.Int("days", 365, "validity in days")
 	sanList := fs.String("san", "", "comma-separated DNS SANs")
+	profile := fs.String("profile", "leaf", "certificate profile: leaf, server, client, or ca (intermediate)")
 	_ = fs.Parse(args)
 	for _, r := range []struct{ v, n string }{{*csrPath, "--csr"}, {*caCertPath, "--ca-cert"}, {*caKeyPath, "--ca-key"}} {
 		if r.v == "" {
@@ -79,17 +80,32 @@ func cmdIssue(args []string) {
 		Subject:               csr.Subject,
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().AddDate(0, 0, *days),
-		KeyUsage:              x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
 		DNSNames:              sans,
-		BasicConstraintsValid: true, // IsCA defaults to false: a leaf, not a CA
+		BasicConstraintsValid: true,
 	}
+	switch strings.ToLower(*profile) {
+	case "ca": // an intermediate CA: may sign further certificates
+		tmpl.IsCA = true
+		tmpl.KeyUsage = x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature
+	case "server":
+		tmpl.KeyUsage = x509.KeyUsageDigitalSignature
+		tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+	case "client":
+		tmpl.KeyUsage = x509.KeyUsageDigitalSignature
+		tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+	case "leaf", "":
+		tmpl.KeyUsage = x509.KeyUsageDigitalSignature
+		tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
+	default:
+		die("issue: unknown --profile " + *profile + " (want leaf, server, client, or ca)")
+	}
+
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, caCert, csr.PublicKey, caKey)
 	if err != nil {
 		die("issue: " + err.Error())
 	}
 	writeBytes(*out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-	fmt.Fprintf(os.Stderr, "issued leaf certificate, signed by %s CA%s\n", caCert.SignatureAlgorithm, dest(*out))
+	fmt.Fprintf(os.Stderr, "issued %s certificate, signed by %s%s\n", strings.ToLower(*profile), caCert.SignatureAlgorithm, dest(*out))
 }
 
 func cmdInspect(args []string) {
@@ -122,19 +138,28 @@ func cmdInspect(args []string) {
 func cmdVerify(args []string) {
 	fs := flag.NewFlagSet("verify", flag.ExitOnError)
 	leafPath := fs.String("in", "", "certificate PEM to verify")
-	caPath := fs.String("ca", "", "CA certificate PEM")
+	caPath := fs.String("ca", "", "trusted (root) CA certificate PEM")
+	chainPath := fs.String("chain", "", "intermediate certificate(s) PEM (optional)")
 	_ = fs.Parse(args)
 	if *leafPath == "" || *caPath == "" {
 		die("verify: --in and --ca are required")
 	}
 	leaf := loadCert(*leafPath)
-	ca := loadCert(*caPath)
 
-	pool := x509.NewCertPool()
-	pool.AddCert(ca)
+	roots := x509.NewCertPool()
+	for _, c := range loadCerts(*caPath) {
+		roots.AddCert(c)
+	}
+	inter := x509.NewCertPool()
+	if *chainPath != "" {
+		for _, c := range loadCerts(*chainPath) {
+			inter.AddCert(c)
+		}
+	}
 	if _, err := leaf.Verify(x509.VerifyOptions{
-		Roots:     pool,
-		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
+		Roots:         roots,
+		Intermediates: inter,
+		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
 	}); err != nil {
 		fmt.Printf("verify: FAILED (%v)\n", err)
 		os.Exit(1)
@@ -154,6 +179,33 @@ func loadCert(path string) *x509.Certificate {
 		die("parse certificate " + path + ": " + err.Error())
 	}
 	return c
+}
+
+// loadCerts reads every CERTIFICATE block from a PEM file (root + intermediates).
+func loadCerts(path string) []*x509.Certificate {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		die(err.Error())
+	}
+	var out []*x509.Certificate
+	for {
+		var blk *pem.Block
+		blk, data = pem.Decode(data)
+		if blk == nil {
+			break
+		}
+		if blk.Type == "CERTIFICATE" {
+			c, err := x509.ParseCertificate(blk.Bytes)
+			if err != nil {
+				die("parse certificate " + path + ": " + err.Error())
+			}
+			out = append(out, c)
+		}
+	}
+	if len(out) == 0 {
+		die(path + ": no CERTIFICATE PEM blocks found")
+	}
+	return out
 }
 
 func loadCSR(path string) *x509.CertificateRequest {

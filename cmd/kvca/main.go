@@ -31,7 +31,7 @@ import (
 	"time"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -98,14 +98,16 @@ FLAGS BY COMMAND
   issue     --csr     <file>           CSR PEM to sign (required)
             --ca-cert <file>           CA certificate PEM (required)
             --ca-key  <file>           CA private key PEM (required)
+            --profile <p>              leaf | server | client | ca  (default: leaf)
             --san     <a.com,b.com>    comma-separated DNS SANs
             --days    <n>              validity in days (default: 365)
-            --out     <file>           write the leaf certificate PEM here
+            --out     <file>           write the certificate PEM here
 
   inspect   --in <file>                certificate PEM to inspect (required)
 
-  verify    --in <file>                certificate PEM to verify (required)
-            --ca <file>                CA certificate PEM (required)
+  verify    --in    <file>             certificate PEM to verify (required)
+            --ca    <file>             trusted root CA certificate PEM (required)
+            --chain <file>             intermediate certificate(s) PEM (optional)
 
 ALGORITHMS
   classical     ed25519, ecdsa-p256, ecdsa-p384, rsa-2048, rsa-3072

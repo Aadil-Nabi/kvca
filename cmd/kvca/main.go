@@ -116,7 +116,7 @@ ALGORITHMS
 
 EXAMPLES
   # a post-quantum CA, a request from an app, and an issued leaf
-  kvca selfsign --algo ml-dsa-65 --cn "demo root" --org kvelden --out ca.pem --key ca-key.pem
+  kvca selfsign --algo ml-dsa-65 --cn "demo root" --org anb --out ca.pem --key ca-key.pem
   kvca csr      --algo ml-dsa-65 --cn "api.internal" --out app.csr --key app-key.pem
   kvca issue    --csr app.csr --ca-cert ca.pem --ca-key ca-key.pem --san api.internal --out leaf.pem
   kvca inspect  --in leaf.pem

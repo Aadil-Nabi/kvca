@@ -96,7 +96,7 @@ The examples below use `./kvca`; on Windows substitute `.\kvca.exe`. Run
 ### Example — a post-quantum CA issuing a leaf to an internal app
 
 ```
-./kvca selfsign --algo ml-dsa-65 --cn "demo root" --org kvelden --out ca.pem --key ca-key.pem
+./kvca selfsign --algo ml-dsa-65 --cn "demo root" --org anb --out ca.pem --key ca-key.pem
 ./kvca csr      --algo ml-dsa-65 --cn "api.internal" --out app.csr --key app-key.pem
 ./kvca issue    --csr app.csr --ca-cert ca.pem --ca-key ca-key.pem --san api.internal --out leaf.pem
 openssl verify -CAfile ca.pem leaf.pem        # -> leaf.pem: OK
@@ -117,18 +117,18 @@ each certificate's role (CA, server, or client).
 # (Linux/macOS shown with ./kvca; on Windows use .\kvca.exe)
 
 # 1. Root CA — self-signed, long-lived, the trust anchor (strongest algorithm)
-./kvca selfsign --algo ml-dsa-87 --cn "Root CA" --org kvelden --days 3650 --out root-ca.pem --key root-ca-key.pem
+./kvca selfsign --algo ml-dsa-87 --cn "Root CA" --org anb --days 3650 --out root-ca.pem --key root-ca-key.pem
 
 # 2. Intermediate CA (optional) — request a key/CSR, then the ROOT issues it as a CA
-./kvca csr   --algo ml-dsa-65 --cn "Issuing CA" --org kvelden --out int.csr --key int-ca-key.pem
+./kvca csr   --algo ml-dsa-65 --cn "Issuing CA" --org anb --out int.csr --key int-ca-key.pem
 ./kvca issue --csr int.csr --ca-cert root-ca.pem --ca-key root-ca-key.pem --profile ca --days 1825 --out int-ca.pem
 
 # 3. Server certificate — issued by the INTERMEDIATE, with DNS SANs
-./kvca csr   --algo ml-dsa-65 --cn "api.internal.example" --org kvelden --out server.csr --key server-key.pem
+./kvca csr   --algo ml-dsa-65 --cn "api.internal.example" --org anb --out server.csr --key server-key.pem
 ./kvca issue --csr server.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem --profile server --san api.internal.example,www.internal.example --out server.pem
 
 # 4. Client certificate — issued by the INTERMEDIATE (for mTLS)
-./kvca csr   --algo ml-dsa-65 --cn "client-01" --org kvelden --out client.csr --key client-key.pem
+./kvca csr   --algo ml-dsa-65 --cn "client-01" --org anb --out client.csr --key client-key.pem
 ./kvca issue --csr client.csr --ca-cert int-ca.pem --ca-key int-ca-key.pem --profile client --out client.pem
 
 # 5. Verify the chain — root is the trust anchor, intermediate goes in --chain

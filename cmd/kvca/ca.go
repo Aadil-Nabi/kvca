@@ -13,6 +13,7 @@ import (
 	"encoding/pem"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -68,10 +69,19 @@ func cmdIssue(args []string) {
 		die("issue: CSR signature is invalid: " + err.Error())
 	}
 
-	var sans []string
+	var dnsSANs []string
+	var ipSANs []net.IP
 	if *sanList != "" {
 		for _, s := range strings.Split(*sanList, ",") {
-			sans = append(sans, strings.TrimSpace(s))
+			s = strings.TrimSpace(s)
+			if s == "" {
+				continue
+			}
+			if ip := net.ParseIP(s); ip != nil {
+				ipSANs = append(ipSANs, ip)
+			} else {
+				dnsSANs = append(dnsSANs, s)
+			}
 		}
 	}
 
@@ -80,7 +90,8 @@ func cmdIssue(args []string) {
 		Subject:               csr.Subject,
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().AddDate(0, 0, *days),
-		DNSNames:              sans,
+		DNSNames:              dnsSANs,
+		IPAddresses:           ipSANs,
 		BasicConstraintsValid: true,
 	}
 	switch strings.ToLower(*profile) {
